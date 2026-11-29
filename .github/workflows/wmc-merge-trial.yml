@@ -1,0 +1,132 @@
+name: Windows Memory Cleaner merge trial
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+      - uses: NuGet/setup-nuget@v2
+        with:
+          nuget-version: '7.0.1'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/cache/restore@v4
+        id: vcpkg-cache
+        with:
+          path: ${{ runner.temp }}/wmc-vcpkg-cache
+          key: wmc-merge-x64-${{ runner.os }}-${{ hashFiles('taskbar/**/vcpkg*.json', 'taskbar/vcpkg/ports/**') }}
+      - name: Configure vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (!$vcpkgRoot) { $vcpkgRoot = 'C:\vcpkg' }
+          $cache = Join-Path $env:RUNNER_TEMP 'wmc-vcpkg-cache'
+          New-Item -ItemType Directory -Path $cache -Force | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+          & (Join-Path $vcpkgRoot 'vcpkg.exe') integrate install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build x64
+        id: compile
+        shell: pwsh
+        run: ./Build-Windows.ps1
+      - uses: actions/cache/save@v4
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/wmc-vcpkg-cache
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+      - name: Verify x64 and taskbar DLL exports
+        shell: powershell
+        run: |
+          $app = (Resolve-Path 'build/WinMemoryCleaner').Path
+          $required = @('WinMemoryCleaner.exe', 'MemoryCleaner.Taskbar.dll', 'ExplorerTAP.dll', 'ExplorerHooks.dll', 'ProgramLog.dll')
+          foreach ($file in $required) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $app $file))
+            $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+            if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) {
+              throw "Expected a Windows x64 PE file: $file"
+            }
+          }
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class TaskbarBinaryCheck {
+              [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+              struct ActCtx {
+                  public uint Size, Flags;
+                  public string Source;
+                  public ushort ProcessorArchitecture, Language;
+                  public string AssemblyDirectory;
+                  public IntPtr ResourceName;
+                  public string ApplicationName;
+                  public IntPtr Module;
+              }
+              [DllImport("kernel32", EntryPoint = "CreateActCtxW", CharSet = CharSet.Unicode, SetLastError = true)]
+              static extern IntPtr CreateActCtx(ref ActCtx context);
+              [DllImport("kernel32", SetLastError = true)]
+              static extern bool ActivateActCtx(IntPtr context, out UIntPtr cookie);
+              public static void UseAppManifest(string executable) {
+                  var settings = new ActCtx {
+                      Size = (uint)Marshal.SizeOf(typeof(ActCtx)),
+                      Flags = 8,
+                      Source = executable,
+                      ResourceName = new IntPtr(1)
+                  };
+                  var context = CreateActCtx(ref settings);
+                  UIntPtr cookie;
+                  if (context == new IntPtr(-1) || !ActivateActCtx(context, out cookie))
+                      throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              }
+              [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+              public static extern IntPtr LoadLibraryEx(string filename, IntPtr file, uint flags);
+              [DllImport("kernel32", CharSet = CharSet.Ansi, ExactSpelling = true)]
+              public static extern IntPtr GetProcAddress(IntPtr module, string name);
+          }
+          '@
+          [TaskbarBinaryCheck]::UseAppManifest((Join-Path $app 'WinMemoryCleaner.exe'))
+          $module = [IntPtr]::Zero
+          foreach ($file in @('ProgramLog.dll', 'ExplorerTAP.dll', 'ExplorerHooks.dll', 'MemoryCleaner.Taskbar.dll')) {
+            $module = [TaskbarBinaryCheck]::LoadLibraryEx((Join-Path $app $file), [IntPtr]::Zero, 0x900)
+            $loadError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+            if ($module -eq [IntPtr]::Zero) {
+              throw "Could not load ${file}: $loadError"
+            }
+          }
+          foreach ($symbol in @('RunTaskbar', 'RequestTaskbarRefresh', 'StopTaskbar')) {
+            if ([TaskbarBinaryCheck]::GetProcAddress($module, $symbol) -eq [IntPtr]::Zero) {
+              throw "Missing DLL export: $symbol"
+            }
+          }
+      - name: Check tray color transitions and icon transparency
+        shell: powershell
+        run: ./Test-TrayColor.ps1
+      - name: Package portable x64 trial
+        shell: pwsh
+        run: |
+          $output = 'build/WinMemoryCleaner'
+          Copy-Item '试用说明.txt' $output
+          Compress-Archive -Path "$output/*" -DestinationPath 'WinMemoryCleaner-Taskbar-Merge-x64.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinMemoryCleaner-Taskbar-Merge-x64
+          path: WinMemoryCleaner-Taskbar-Merge-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.compile.outcome == 'success'
+        with:
+          name: wmc-loader-diagnostics
+          path: |
+            build/WinMemoryCleaner/*.dll
+            build/WinMemoryCleaner/*.exe

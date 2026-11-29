@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net40</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>WinMemoryCleaner</AssemblyName>
+    <RootNamespace>WinMemoryCleaner</RootNamespace>
+    <StartupObject>WinMemoryCleaner.App</StartupObject>
+    <ApplicationIcon>Resources/Images/win-memory-cleaner.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>WinMemoryCleaner.snk</AssemblyOriginatorKeyFile>
+    <LangVersion>4</LangVersion>
+    <DocumentationFile>obj/$(Configuration)/wmc.xml</DocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS3001;CS3003</NoWarn>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Resources/Images/win-memory-cleaner.ico"/>
+    <EmbeddedResource Include="Resources/**/*.json"/>
+    <Reference Include="System.Configuration.Install"/>
+    <Reference Include="System.Web.Extensions"/>
+    <Reference Include="System.Web"/>
+    <Reference Include="System.Configuration"/>
+    <Reference Include="System.EnterpriseServices"/>
+    <Reference Include="System.Transactions"/>
+    <Reference Include="System.Design"/>
+    <Reference Include="System.Runtime.Serialization"/>
+    <Reference Include="System.ServiceProcess"/>
+    <PackageReference Include="NUnit" Version="2.6.4"/>
+  </ItemGroup>
+</Project>

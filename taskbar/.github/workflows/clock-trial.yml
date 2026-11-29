@@ -1,0 +1,52 @@
+name: Windows clock color trial
+on:
+  push:
+    branches: [clock-color-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  build-x64:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+      - uses: NuGet/setup-nuget@v2
+        with:
+          nuget-version: '7.0.1'
+      - name: Restore NuGet and integrate vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (!$vcpkgRoot) { $vcpkgRoot = 'C:\vcpkg' }
+          & (Join-Path $vcpkgRoot 'vcpkg.exe') integrate install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          nuget restore TranslucentTB.slnx -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compile x64 without release signing
+        shell: pwsh
+        run: |
+          msbuild AppPackage/AppPackage.wapproj /m:1 "/p:SolutionDir=$($pwd.Path)/" /p:Configuration=Release /p:Platform=x64 /p:BuildType=Dev /p:SkipSigning=true /p:AppxPackageSigningEnabled=false
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Package portable files
+        shell: pwsh
+        run: |
+          $output = Join-Path $pwd 'AppPackage/bin/x64/Release'
+          $staging = New-Item -ItemType Directory -Path 'clock-color-trial'
+          Get-ChildItem $output | Where-Object {
+            $_.Name -eq 'Assets' -or $_.Extension -in '.exe', '.dll', '.pri', '.winmd'
+          } | Copy-Item -Destination $staging.FullName -Recurse
+          foreach ($name in @('TranslucentTB.exe', 'ExplorerTAP.dll')) {
+            if (!(Test-Path (Join-Path $staging.FullName $name))) { throw "Missing runtime file: $name" }
+          }
+          Copy-Item LICENSE.md -Destination $staging.FullName
+          Compress-Archive -Path "$($staging.FullName)/*" -DestinationPath TranslucentTB-clock-color-trial-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TranslucentTB-clock-color-trial-x64
+          path: TranslucentTB-clock-color-trial-x64.zip
+          if-no-files-found: error
