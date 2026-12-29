@@ -1,0 +1,43 @@
+name: Single EXE
+on:
+  push:
+    branches: [build/single-exe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinMemoryCleaner-Taskbar-Merge-x64
+          run-id: 52545094537
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          Expand-Archive WinMemoryCleaner-Taskbar-Merge-x64.zip build/WinMemoryCleaner
+          ./Build-Single.ps1
+      - shell: powershell
+        run: |
+          $exe = (Resolve-Path build/single/WinMemoryCleaner.exe).Path
+          $assembly = [Reflection.Assembly]::LoadFrom($exe)
+          if ($assembly.GetReferencedAssemblies().Name -contains 'nunit.framework') { throw 'Test dependency' }
+          $method = $assembly.GetType('WinMemoryCleaner.NativeBundle',$true).GetMethod('Prepare',[Reflection.BindingFlags]'NonPublic,Static')
+          $dir = $method.Invoke($null,$null)
+          if (@(Get-ChildItem $dir).Count -ne 4) { throw 'Unexpected file count' }
+          Remove-Item (Join-Path $dir 'ExplorerHooks.dll')
+          Set-Content (Join-Path $dir 'ProgramLog.dll') 'bad'
+          $method.Invoke($null,$null)
+          foreach ($dll in Get-ChildItem $dir -Filter '*.dll') {
+            if ((Get-FileHash $dll.FullName).Hash -ne (Get-FileHash "build/WinMemoryCleaner/$($dll.Name)").Hash) { throw 'Incorrect DLL' }
+          }
+          (Get-Content Test-TrayColor.ps1 -Raw).Replace('build/WinMemoryCleaner/','build/single/') | Invoke-Expression
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Single-x64
+          path: build/single/WinMemoryCleaner.exe

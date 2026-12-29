@@ -69,7 +69,11 @@ namespace WinMemoryCleaner
                 }
 
                 LogStatus("Starting the TB bridge. Administrator: " + App.IsAdministrator() + ".");
+#if SINGLE_EXE
+                var path = Path.Combine(NativeBundle.Prepare(), Bridge);
+#else
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Bridge);
+#endif
                 // Keep the module loaded for the life of any callbacks registered with Explorer.
                 if (LoadLibraryEx(path, IntPtr.Zero, LoadFromModuleAndSystem) == IntPtr.Zero)
                     throw new Win32Exception();

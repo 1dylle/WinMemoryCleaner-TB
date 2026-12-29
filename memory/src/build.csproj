@@ -20,6 +20,16 @@
     <NoWarn>CS3001;CS3003</NoWarn>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(BundleDir)' != ''">
+    <DefineConstants>$(DefineConstants);SINGLE_EXE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BundleDir)' != ''">
+    <Compile Remove="Test/**/*.cs"/>
+    <EmbeddedResource Include="$(BundleDir)/*.gz" LogicalName="native.%(Filename)"/>
+    <EmbeddedResource Include="$(BundleDir)/index.txt" LogicalName="native.index"/>
+    <EmbeddedResource Include="../LICENSE" LogicalName="LICENSE.WinMemoryCleaner"/>
+    <EmbeddedResource Include="../../taskbar/LICENSE.md" LogicalName="LICENSE.TranslucentTB"/>
+  </ItemGroup>
   <ItemGroup>
     <Resource Include="Resources/Images/win-memory-cleaner.ico"/>
     <EmbeddedResource Include="Resources/**/*.json"/>
@@ -32,6 +42,6 @@
     <Reference Include="System.Design"/>
     <Reference Include="System.Runtime.Serialization"/>
     <Reference Include="System.ServiceProcess"/>
-    <PackageReference Include="NUnit" Version="2.6.4"/>
+    <PackageReference Condition="'$(BundleDir)' == ''" Include="NUnit" Version="2.6.4"/>
   </ItemGroup>
 </Project>
