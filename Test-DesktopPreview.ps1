@@ -135,6 +135,10 @@ class Preview
             window.Show();
             if (window.DataContext != vm) throw new InvalidOperationException("Missing view model");
             Save(window, "home");
+            var compact = (Button)window.FindName("CompactButton");
+            compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Save(window, "compact");
+            compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Settings.ShowVirtualMemory = true;
             vm.RaisePropertyChanged("ShowVirtualMemory");
             Save(window, "home-virtual");
