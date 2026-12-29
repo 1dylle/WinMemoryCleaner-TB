@@ -8,11 +8,13 @@
 #include "windows/window.hpp"
 #include "../ProgramLog/error/std.hpp"
 
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+
 std::filesystem::path LoadableDll::GetDllPath(const std::optional<std::filesystem::path> &storageFolder, bool copyDll, std::wstring_view dll)
 {
 	std::error_code err;
 
-	const auto [loc, hr] = win32::GetExeLocation();
+	const auto [loc, hr] = win32::GetDllLocation(reinterpret_cast<HMODULE>(&__ImageBase));
 	HresultVerify(hr, spdlog::level::critical, L"Failed to determine executable location!");
 
 	std::filesystem::path dllPath = loc.parent_path() / dll;
