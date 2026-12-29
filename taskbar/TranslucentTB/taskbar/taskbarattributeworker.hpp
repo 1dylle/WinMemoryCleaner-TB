@@ -102,6 +102,7 @@ private:
 	const theme_callback m_ThemeChanged;
 	const status_callback m_ReportStatus;
 	static constexpr UINT ApplyMergedAppearance = WM_APP + 42;
+	static constexpr UINT StartupRecheck = WM_APP + 43;
 	bool m_ApplyPosted = false;
 	bool m_Applying = false;
 	bool m_ApplyReentered = false;

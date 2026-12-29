@@ -375,6 +375,14 @@ LRESULT TaskbarAttributeWorker::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM 
 		}
 		return 0;
 	}
+	if (uMsg == WM_TIMER && wParam == StartupRecheck && m_ThemeChanged)
+	{
+		KillTimer(handle(), StartupRecheck);
+		if (m_ReportStatus)
+			m_ReportStatus(L"Rechecking Explorer after startup", S_OK);
+		ResetState(true);
+		return 0;
+	}
 	if (uMsg == WM_TIMER && wParam == ApplyMergedAppearance && m_ThemeChanged)
 	{
 		KillTimer(handle(), ApplyMergedAppearance);
@@ -727,6 +735,7 @@ void TaskbarAttributeWorker::SetAttribute(taskbar_iterator taskbar, TaskbarAppea
 		}
 		else if (appearanceResult == E_PENDING && m_ReadinessRetries < 30)
 		{
+			it->second.appliedTheme = 0;
 			++m_ReadinessRetries;
 			SetTimer(handle(), ApplyMergedAppearance, 100, nullptr);
 		}
@@ -1469,6 +1478,8 @@ TaskbarAttributeWorker::TaskbarAttributeWorker(ConfigManager &cfgManager, HINSTA
 	if (m_ReportStatus)
 		m_ReportStatus(L"TB worker constructed; detecting the main taskbar", S_OK);
 	ResetState(true);
+	if (m_ThemeChanged)
+		SetTimer(handle(), StartupRecheck, 8000, nullptr);
 }
 
 void TaskbarAttributeWorker::DumpState()
