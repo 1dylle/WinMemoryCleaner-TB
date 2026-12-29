@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -40,7 +41,24 @@ namespace WinMemoryCleaner
             SettingsHost.Visibility = BackHeader.Visibility =
                 settings ? Visibility.Visible : Visibility.Collapsed;
             if (settings)
+            {
+                // A compact window can be near the bottom of a high-DPI monitor.
+                var source = PresentationSource.FromVisual(this);
+                if (source != null && source.CompositionTarget != null && ShowInTaskbar)
+                {
+                    var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                    var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+                    var transform = source.CompositionTarget.TransformFromDevice;
+                    var bottom = transform.Transform(new Point(area.Left, area.Bottom)).Y;
+                    var top = transform.Transform(new Point(area.Left, area.Top)).Y;
+                    var panel = (SettingsPanel)SettingsHost.Content;
+                    panel.TabBody.Height = Math.Max(120, Math.Min(408, bottom - top - 150));
+                    UpdateLayout();
+                    if (Top + Frame.ActualHeight > bottom)
+                        Top = Math.Max(top, bottom - Frame.ActualHeight);
+                }
                 BackButton.Focus();
+            }
             else
                 Optimize.Focus();
         }

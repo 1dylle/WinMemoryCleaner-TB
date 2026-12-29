@@ -133,6 +133,10 @@ class Preview
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -8000, Top = -8000 };
             window.Show();
             if (window.DataContext != vm) throw new InvalidOperationException("Missing view model");
+            if (((ContentControl)window.FindName("SettingsHost")).Content != null)
+                throw new InvalidOperationException("Settings should not load on startup");
+            if (vm.KeyboardKeys.Count() != 38)
+                throw new InvalidOperationException("Expected A-Z and F1-F12");
             Save(window, "home");
             var compact = (Button)window.FindName("CompactButton");
             compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -154,6 +158,12 @@ class Preview
                 tab.IsChecked = true;
                 Save(window, name);
             }
+            ((Button)window.FindName("BackButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            if (host.IsVisible || !settings.IsVisible)
+                throw new InvalidOperationException("Settings navigation did not return home");
+            vm.Dispose();
+            vm.ReinitializeAfterHibernation();
             window.Close();
             return 0;
         }

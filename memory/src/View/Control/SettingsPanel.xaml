@@ -105,7 +105,7 @@
                 <RadioButton x:Name="TrayTab" Content="{Binding Path=(local:Localizer.String).TrayIcon}"/>
             </UniformGrid>
         </Border>
-        <Grid Grid.Row="1" Height="408">
+        <Grid Grid.Row="1" x:Name="TabBody" Height="408">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding ElementName=GeneralTab, Path=IsChecked, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel Margin="4,0,5,0">
                     <Grid Margin="0,5,0,12">

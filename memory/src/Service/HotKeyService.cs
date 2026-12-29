@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows.Input;
 using System.Windows.Interop;
 
@@ -30,13 +29,9 @@ namespace WinMemoryCleaner
             if (!_isSupported)
                 return;
 
-            Keys = new List<Key>
-            (
-                Enum.GetValues(typeof(Key))
-                    .Cast<Key>()
-                    .Where(key => new Regex("^([A-Z]|F([1-9]|1[0-2]))$", RegexOptions.IgnoreCase) // (A-Z) (F1-F12)
-                    .Match(key.ToString().ToUpper(Localizer.Culture)).Success)
-            );
+            // WPF defines both key ranges contiguously. Do not construct a regex for every Key.
+            Keys = Enumerable.Range((int)Key.A, 26).Concat(Enumerable.Range((int)Key.F1, 12))
+                .Select(value => (Key)value).ToList();
 
             Modifiers = new Dictionary<ModifierKeys, string>
             {

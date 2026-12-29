@@ -20,7 +20,7 @@ namespace WinMemoryCleaner
         private Memory _memory = new Memory();
         private ToolStripItem _optimizeItem;
         private ToolStripItem _exitItem;
-        private bool _disposed;
+        private volatile bool _disposed;
         private bool _isOptimizing;
 
         /// <summary>
@@ -107,12 +107,14 @@ namespace WinMemoryCleaner
         /// <param name="running">if set to <c>true</c> shows loading cursor and disables menu</param>
         public void Loading(bool running)
         {
-            if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            var app = WpfApplication.Current;
+            if (_disposed || app == null || app.Dispatcher.HasShutdownStarted)
                 return;
 
-            // Multi-threading trick
-            WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+            app.Dispatcher.Invoke((Action)delegate
             {
+                if (_disposed)
+                    return;
                 Mouse.OverrideCursor = running ? Cursors.Wait : null;
 
                 if (_optimizeItem != null)
@@ -131,7 +133,7 @@ namespace WinMemoryCleaner
         /// <param name="icon">The notification icon type</param>
         public void Notify(string message, string title = null, int timeout = 5, Enums.Icon.Notification icon = Enums.Icon.Notification.None)
         {
-            if (_notifyIcon == null)
+            if (_disposed || _notifyIcon == null)
                 return;
 
             try

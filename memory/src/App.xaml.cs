@@ -32,6 +32,7 @@ namespace WinMemoryCleaner
         private static bool? _pendingStartup;
         private static Task _startupUpdate;
         private static readonly List<string> _notifications = new List<string>();
+        private DispatcherTimer _resumeTimer;
         private MainViewModel _mainModel;
         private INotificationService _trayService;
         private readonly TrayClickTracker _trayClicks = new TrayClickTracker();
@@ -229,66 +230,30 @@ namespace WinMemoryCleaner
         /// </summary>
         /// <param name="sender">The sender.</param>
         /// <param name="e">The <see cref="PowerModeChangedEventArgs" /> instance containing the event data.</param>
-        private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
-            try
+            if (e.Mode != PowerModes.Resume || Dispatcher.HasShutdownStarted)
+                return;
+
+            // RegisterHotKey(NULL, ...) must run on the thread that handles WM_HOTKEY.
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                switch (e.Mode)
+                if (_mainModel == null || Dispatcher.HasShutdownStarted)
+                    return;
+                if (_resumeTimer == null)
                 {
-                    case PowerModes.Resume:
-                        ThreadPool.QueueUserWorkItem(_ =>
-                        {
-                            try
-                            {
-                                // XP/2003 need more stabilization time before reinitialization
-                                Thread.Sleep(Environment.OSVersion.Version.Major < 6 ? 10000 : 5000);
-
-                                // Retry logic for handling transient failures during system resume
-                                const int maxRetries = 3;
-                                var retryCount = 0;
-                                Exception lastException = null;
-
-                                while (retryCount < maxRetries)
-                                {
-                                    try
-                                    {
-                                        var mainViewModel = DependencyInjection.Container.Resolve<MainViewModel>();
-
-                                        if (mainViewModel == null)
-                                            throw new InvalidOperationException("MainViewModel could not be resolved from the DI container");
-
-                                        mainViewModel.ReinitializeAfterHibernation();
-                                        return;
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        lastException = ex;
-                                        retryCount++;
-
-                                        if (retryCount >= maxRetries)
-                                        {
-                                            var failureException = new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "Failed to reinitialize after hibernation after {0} attempts", maxRetries), lastException);
-                                            Logger.Error(failureException.Message + ": " + failureException.GetMessage());
-                                            throw;
-                                        }
-
-                                        // Wait before retrying
-                                        Thread.Sleep(5000);
-                                    }
-                                }
-                            }
-                            catch (Exception threadEx)
-                            {
-                                Logger.Error("Critical error in power mode resume handling: " + threadEx.GetMessage());
-                            }
-                        });
-                        break;
+                    _resumeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                    _resumeTimer.Tick += (s, args) =>
+                    {
+                        _resumeTimer.Stop();
+                        if (_mainModel != null)
+                            _mainModel.ReinitializeAfterHibernation();
+                    };
                 }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Error handling power mode change: " + ex.GetMessage());
-            }
+
+                _resumeTimer.Stop();
+                _resumeTimer.Start();
+            }));
         }
 
         /// <summary>
@@ -315,8 +280,13 @@ namespace WinMemoryCleaner
         protected override void OnExit(ExitEventArgs e)
         {
             // WPF can clear MainWindow before OnExit. Only GUI startup creates these services.
+            if (_resumeTimer != null)
+                _resumeTimer.Stop();
             if (_mainModel != null)
+            {
                 _mainModel.Dispose();
+                _mainModel = null;
+            }
             try
             {
                 TaskbarAppearance.Stop();

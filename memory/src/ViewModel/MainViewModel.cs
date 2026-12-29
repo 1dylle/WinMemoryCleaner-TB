@@ -28,7 +28,7 @@ namespace WinMemoryCleaner
         private bool _isOptimizationKeyValid;
         private bool _isOptimizationRunning;
         private int _optimizationPending;
-        private bool _isReiniziliating;
+        private bool _isResuming;
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
         private DateTimeOffset _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
         private readonly object _lockObject = new object();
@@ -535,9 +535,6 @@ namespace WinMemoryCleaner
             get { return _isOptimizationKeyValid; }
             set
             {
-                if (_isReiniziliating)
-                    return;
-
                 _isOptimizationKeyValid = value;
                 RaisePropertyChanged();
             }
@@ -1382,6 +1379,8 @@ namespace WinMemoryCleaner
         {
             lock (_lockObject)
             {
+                if (_disposed)
+                    return;
                 var completed = false;
                 try
                 {
@@ -1397,10 +1396,11 @@ namespace WinMemoryCleaner
                     var tempPhysicalAvailable = Computer.Memory.Physical.Free.Bytes;
                     var tempVirtualAvailable = Computer.Memory.Virtual.Free.Bytes;
 
-                    if (!App.TryOptimizeWithPrivilege(_computerService, reason, Settings.MemoryAreas))
+                    if (_disposed)
                         return;
-
-                    completed = true;
+                    completed = App.TryOptimizeWithPrivilege(_computerService, reason, Settings.MemoryAreas);
+                    if (!completed || _disposed)
+                        return;
 
                     // Update memory info
                     PublishMemorySample(_computerService.Memory);
@@ -1425,21 +1425,17 @@ namespace WinMemoryCleaner
 
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
-                    // Raise the event after IsOptimizationRunning is set to false
-                    // Use BeginInvoke to ensure it runs after all property changes propagate
-                    WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() =>
+                    var app = WpfApplication.Current;
+                    if (!_disposed && app != null && !app.Dispatcher.HasShutdownStarted)
                     {
-                        // Force command manager to re-evaluate CanExecute on all commands
-                        CommandManager.InvalidateRequerySuggested();
-                    }), System.Windows.Threading.DispatcherPriority.Normal);
-
-                    // Raise completion event with lower priority to ensure commands are refreshed first
-                    if (completed && OnOptimizeCommandCompleted != null)
-                    {
-                        WpfApplication.Current.Dispatcher.BeginInvoke((Action)(() =>
-                         {
-                             OnOptimizeCommandCompleted();
-                         }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        app.Dispatcher.BeginInvoke((Action)(() =>
+                        {
+                            if (_disposed)
+                                return;
+                            CommandManager.InvalidateRequerySuggested();
+                            if (completed && OnOptimizeCommandCompleted != null)
+                                OnOptimizeCommandCompleted();
+                        }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     }
                 }
             }
@@ -1451,7 +1447,7 @@ namespace WinMemoryCleaner
         /// <param name="reason">Optimization reason</param>
         private void OptimizeAsync(Enums.Memory.Optimization.Reason reason)
         {
-            if (Interlocked.CompareExchange(ref _optimizationPending, 1, 0) != 0)
+            if (_disposed || Interlocked.CompareExchange(ref _optimizationPending, 1, 0) != 0)
                 return;
 
             try
@@ -1465,6 +1461,11 @@ namespace WinMemoryCleaner
                     try
                     {
                         Optimize(reason);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!_disposed)
+                            Logger.Error(ex);
                     }
                     finally
                     {
@@ -1496,7 +1497,7 @@ namespace WinMemoryCleaner
 
             IsOptimizationKeyValid = _hotKeyService.Register(hotKey, () => OptimizeAsync(Enums.Memory.Optimization.Reason.Manual));
 
-            if (!_isReiniziliating && !IsOptimizationKeyValid)
+            if (!_isResuming && !IsOptimizationKeyValid)
             {
                 var message = string.Format(Localizer.Culture, Localizer.String.HotkeyIsInUseByOperatingSystem, hotKey);
 
@@ -1517,21 +1518,16 @@ namespace WinMemoryCleaner
         /// </summary>
         public void ReinitializeAfterHibernation()
         {
+            if (_disposed)
+                return;
             try
             {
-                lock (_lockObject)
-                {
-                    _isReiniziliating = true;
+                _isResuming = true;
+                if (UseHotkey)
+                    RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
 
-                    if (UseHotkey)
-                        RegisterOptimizationHotkey(Settings.OptimizationModifiers, Settings.OptimizationKey);
-
-                    Computer.Memory = _computerService.Memory;
-
-                    NotificationService.Update(Computer.Memory, IsOptimizationRunning);
-
-                    RaisePropertyChanged(string.Empty);
-                }
+                // TryEnter skips a busy cleanup instead of blocking the dispatcher.
+                MonitorComputer(null);
             }
             catch (Exception e)
             {
@@ -1539,7 +1535,7 @@ namespace WinMemoryCleaner
             }
             finally
             {
-                _isReiniziliating = false;
+                _isResuming = false;
             }
         }
 
