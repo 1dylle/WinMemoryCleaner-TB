@@ -32,6 +32,8 @@ namespace WinMemoryCleaner
         private static bool? _pendingStartup;
         private static Task _startupUpdate;
         private static readonly List<string> _notifications = new List<string>();
+        private MainViewModel _mainModel;
+        private INotificationService _trayService;
         private readonly TrayClickTracker _trayClicks = new TrayClickTracker();
 
         #endregion
@@ -312,13 +314,20 @@ namespace WinMemoryCleaner
         /// <inheritdoc />
         protected override void OnExit(ExitEventArgs e)
         {
-            TaskbarAppearance.Stop();
-            var model = MainWindow == null ? null : MainWindow.DataContext as MainViewModel;
-            if (model != null)
+            // WPF can clear MainWindow before OnExit. Only GUI startup creates these services.
+            if (_mainModel != null)
+                _mainModel.Dispose();
+            try
             {
-                model.Dispose();
-                DependencyInjection.Container.Resolve<INotificationService>().Dispose();
-                _notifyIcon = null;
+                TaskbarAppearance.Stop();
+            }
+            finally
+            {
+                if (_trayService != null)
+                {
+                    _trayService.Dispose();
+                    _notifyIcon = null;
+                }
             }
             Task update;
             lock (StartupLock)
@@ -536,6 +545,8 @@ namespace WinMemoryCleaner
 
                         TaskbarAppearance.Start();
                         var mainWindow = new MainWindow();
+                        _mainModel = mainWindow.DataContext as MainViewModel;
+                        _trayService = DependencyInjection.Container.Resolve<INotificationService>();
 
                         if (!Settings.StartMinimized)
                         {
@@ -553,7 +564,7 @@ namespace WinMemoryCleaner
                         foreach (var notification in _notifications)
                         {
                             Logger.Information(notification);
-                            DependencyInjection.Container.Resolve<INotificationService>().Notify(notification);
+                            _trayService.Notify(notification);
                         }
 
                         RunOnStartup(Settings.RunOnStartup);

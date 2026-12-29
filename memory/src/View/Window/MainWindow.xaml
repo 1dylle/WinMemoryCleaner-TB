@@ -8,7 +8,7 @@
             FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="{Binding FontSize}"
             Foreground="#F4F7FA" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
             Icon="/WinMemoryCleaner;component/Resources/Images/win-memory-cleaner.ico"
-            ResizeMode="NoResize" SizeToContent="WidthAndHeight" Title="WinMemoryCleaner-TB"
+            ResizeMode="NoResize" SizeToContent="WidthAndHeight" Title="{x:Static local:Constants+App.Title}"
             Topmost="{Binding AlwaysOnTop}" WindowStartupLocation="CenterScreen"
             PreviewKeyDown="OnWindowPreviewKeyDown">
     <local:View.Resources>

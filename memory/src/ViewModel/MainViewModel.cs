@@ -200,7 +200,12 @@ namespace WinMemoryCleaner
         /// </value>
         public string AutoOptimizationMemoryIntervalDescription
         {
-            get { return string.Format(Localizer.Culture, Localizer.String.EveryHour, AutoOptimizationInterval); }
+            get
+            {
+                return AutoOptimizationInterval <= 0
+                    ? Localizer.String.Schedule + " · " + Localizer.String.Disabled
+                    : string.Format(Localizer.Culture, Localizer.String.EveryHour, AutoOptimizationInterval);
+            }
         }
 
         /// <summary>
@@ -211,7 +216,12 @@ namespace WinMemoryCleaner
         /// </value>
         public string AutoOptimizationMemoryUsageDescription
         {
-            get { return string.Format(Localizer.Culture, Localizer.String.WhenFreePhysicalMemoryIsBelow, AutoOptimizationMemoryUsage); }
+            get
+            {
+                return AutoOptimizationMemoryUsage <= 0
+                    ? Localizer.String.LowMemory + " · " + Localizer.String.Disabled
+                    : string.Format(Localizer.Culture, Localizer.String.WhenFreePhysicalMemoryIsBelow, AutoOptimizationMemoryUsage);
+            }
         }
 
         /// <summary>
@@ -877,16 +887,23 @@ namespace WinMemoryCleaner
         {
             get
             {
-                var processes = new ObservableCollection<string>(Process.GetProcesses()
-                    .Where(process => process != null && !process.ProcessName.Equals(Constants.App.Name) && !Settings.ProcessExclusionList.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
-                    .Select(process => process.ProcessName.ToLower(Localizer.Culture).Replace(".exe", string.Empty))
-                    .Distinct()
-                    .OrderBy(name => name));
-
-                if (!processes.Contains(SelectedProcess, StringComparer.OrdinalIgnoreCase))
-                    SelectedProcess = processes.FirstOrDefault();
-
-                return processes;
+                var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var process in Process.GetProcesses())
+                {
+                    using (process)
+                    {
+                        try
+                        {
+                            var name = process.ProcessName;
+                            if (!string.Equals(name, Constants.App.Name, StringComparison.OrdinalIgnoreCase) &&
+                                !Settings.ProcessExclusionList.Contains(name, StringComparer.OrdinalIgnoreCase))
+                                names.Add(name.ToLowerInvariant());
+                        }
+                        catch (InvalidOperationException) { /* Process exited while opening the list. */ }
+                        catch (System.ComponentModel.Win32Exception) { /* Unavailable system process. */ }
+                    }
+                }
+                return new ObservableCollection<string>(names);
             }
         }
 
@@ -1260,16 +1277,12 @@ namespace WinMemoryCleaner
                     {
                         Settings.Save();
 
+                        SelectedProcess = null;
                         RaisePropertyChanged(() => Processes);
                         RaisePropertyChanged(() => ProcessExclusionList);
 
-                if (OnAddProcessToExclusionListCommandCompleted != null)
-                {
-                    WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                            {
-                                OnAddProcessToExclusionListCommandCompleted();
-                            });
-                        }
+                        if (OnAddProcessToExclusionListCommandCompleted != null)
+                            OnAddProcessToExclusionListCommandCompleted();
                     }
                 }
             }

@@ -134,7 +134,7 @@
                     <Border Height="1" Background="#303C47" Margin="0,11"/>
                     <TextBlock Style="{StaticResource Section}" Text="{Binding Path=(local:Localizer.String).ProcessExclusionList}"/>
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Command="{Binding AddProcessToExclusionListCommand}" CommandParameter="{Binding ElementName=Processes, Path=Text}"
+                        <Button DockPanel.Dock="Right" Command="{Binding AddProcessToExclusionListCommand}" CommandParameter="{Binding SelectedProcess}"
                                 Padding="12,4" Content="{Binding Path=(local:Localizer.String).Add}" Margin="8,0,0,0"/>
                         <ComboBox x:Name="Processes" DropDownOpened="OnProcessesDropDownOpened" SelectedItem="{Binding SelectedProcess}"/>
                     </DockPanel>

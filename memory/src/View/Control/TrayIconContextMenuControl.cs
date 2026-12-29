@@ -14,12 +14,17 @@ namespace WinMemoryCleaner
         /// </summary>
         public TrayIconContextMenuControl()
         {
-            BackColor = ThemeManager.PrimaryBackgroundColor;
-            ForeColor = ThemeManager.SecondaryForegroundColor;
+            BackColor = Color.FromArgb(22, 31, 40);
+            ForeColor = Color.FromArgb(237, 244, 249);
+            ItemAdded += (sender, e) =>
+            {
+                if (e.Item is ToolStripMenuItem)
+                    e.Item.Padding = new Padding(12, 6, 12, 6);
+            };
             Padding = new Padding(4);
             Renderer = new ToolStripRenderer();
             ShowCheckMargin = false;
-            ShowImageMargin = false;            
+            ShowImageMargin = false;
 
             // Rounded border
             var windowCornerPreference = Constants.Windows.DesktopWindowManager.Value.WindowCornerPreferenceRound;
@@ -36,7 +41,7 @@ namespace WinMemoryCleaner
         /// <returns>Border color for consistency with main window</returns>
         private static Color GetBorderColor()
         {
-            return ThemeManager.SecondaryBackgroundColor;
+            return Color.FromArgb(57, 69, 80);
         }
 
         /// <summary>
@@ -59,9 +64,9 @@ namespace WinMemoryCleaner
             /// <param name="e">A <see cref="T:System.Windows.Forms.ToolStripItemTextRenderEventArgs" /> that contains the event data.</param>
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
+                e.TextColor = !e.Item.Enabled ? Color.FromArgb(124, 140, 153)
+                    : e.Item.Selected ? Color.FromArgb(126, 230, 202) : e.ToolStrip.ForeColor;
                 base.OnRenderItemText(e);
-
-                e.Item.ForeColor = e.Item.Selected ? ThemeManager.AccentColor : ThemeManager.SecondaryForegroundColor;
             }
 
             /// <summary>
@@ -69,6 +74,9 @@ namespace WinMemoryCleaner
             /// <param name="e">A <see cref="T:System.Windows.Forms.ToolStripItemRenderEventArgs" /> that contains the event data.</param>
             protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
             {
+                if (e.Item.Enabled && e.Item.Selected)
+                    using (var brush = new SolidBrush(Color.FromArgb(40, 56, 66)))
+                        e.Graphics.FillRectangle(brush, 0, 0, e.Item.Width, e.Item.Height);
             }
 
             /// <summary>
@@ -84,7 +92,7 @@ namespace WinMemoryCleaner
                     return;
                 }
 
-                using (var pen = new Pen(GetBorderColor(), 2))
+                using (var pen = new Pen(GetBorderColor(), 1))
                 {
                     var y = toolStripSeparator.Height / 2;
                     e.Graphics.DrawLine(pen, 0, y, toolStripSeparator.Width, y);

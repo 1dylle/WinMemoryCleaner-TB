@@ -96,7 +96,6 @@ class Preview
             DesignerProperties.IsInDesignModeProperty.OverrideMetadata(typeof(DependencyObject),
                 new FrameworkPropertyMetadata(true));
             if (!App.IsInDesignMode) throw new InvalidOperationException("Design mode required");
-            Application.ResourceAssembly = typeof(App).Assembly;
             // Suppress the queued startup callback before pumping the dispatcher.
             // This keeps the tray, native worker and logon registration out of the preview.
             bool blocked = false;
