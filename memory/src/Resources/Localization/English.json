@@ -1,4 +1,9 @@
 {
+  "Total": "Total",
+  "LanguageLabel": "Language",
+  "TextSize": "Text size",
+  "General": "General",
+  "Disabled": "Off",
   "About": "about",
   "Add": "add",
   "AlwaysOnTop": "always on top",

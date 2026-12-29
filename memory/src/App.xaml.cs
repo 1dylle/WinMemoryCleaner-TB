@@ -9,6 +9,7 @@ using System.Linq;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -27,6 +28,9 @@ namespace WinMemoryCleaner
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
+        private static readonly object StartupLock = new object();
+        private static bool? _pendingStartup;
+        private static Task _startupUpdate;
         private static readonly List<string> _notifications = new List<string>();
         private readonly TrayClickTracker _trayClicks = new TrayClickTracker();
 
@@ -170,7 +174,7 @@ namespace WinMemoryCleaner
             // DI/IOC
             DependencyInjection.Container.Register<IComputerService, ComputerService>();
             DependencyInjection.Container.Register<IHotkeyService, HotkeyService>();
-            DependencyInjection.Container.Register<INotificationService, NotificationService>();
+            DependencyInjection.Container.Register<INotificationService, NotificationService>(true);
 
             // App properties
             Path = Helper.GetExecutablePath();
@@ -309,6 +313,21 @@ namespace WinMemoryCleaner
         protected override void OnExit(ExitEventArgs e)
         {
             TaskbarAppearance.Stop();
+            var model = MainWindow == null ? null : MainWindow.DataContext as MainViewModel;
+            if (model != null)
+            {
+                model.Dispose();
+                DependencyInjection.Container.Resolve<INotificationService>().Dispose();
+                _notifyIcon = null;
+            }
+            Task update;
+            lock (StartupLock)
+                update = _startupUpdate;
+            if (update != null)
+            {
+                try { update.Wait(2000); }
+                catch (AggregateException ex) { Logger.Error(ex); }
+            }
             base.OnExit(e);
         }
 
@@ -391,6 +410,7 @@ namespace WinMemoryCleaner
                 return;
             }
 
+            window.ShowHome();
             window.ShowInTaskbar = true;
             window.Show();
             if (window.WindowState == WindowState.Minimized)
@@ -537,7 +557,6 @@ namespace WinMemoryCleaner
                         }
 
                         RunOnStartup(Settings.RunOnStartup);
-                        ReleaseMemory();
                         break;
 
                     case Enums.StartupType.Installation:
@@ -663,11 +682,51 @@ namespace WinMemoryCleaner
         /// <param name="enable">if set to <c>true</c> [enable].</param>
         public static void RunOnStartup(bool enable)
         {
+            // The service installer must finish the change before starting its service.
+            if (_notifyIcon == null)
+            {
+                ApplyStartupSetting(enable);
+                return;
+            }
+
+            // Serialize schtasks calls and coalesce edits while the previous one runs.
+            lock (StartupLock)
+            {
+                _pendingStartup = enable;
+                if (_startupUpdate == null || _startupUpdate.IsCompleted)
+                    _startupUpdate = Task.Factory.StartNew(ProcessStartupChanges,
+                        CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default);
+            }
+        }
+
+        private static void ProcessStartupChanges()
+        {
+            while (true)
+            {
+                bool enable;
+                lock (StartupLock)
+                {
+                    if (!_pendingStartup.HasValue)
+                    {
+                        _startupUpdate = null;
+                        return;
+                    }
+                    enable = _pendingStartup.Value;
+                    _pendingStartup = null;
+                }
+
+                ApplyStartupSetting(enable);
+            }
+        }
+
+        private static void ApplyStartupSetting(bool enable)
+        {
             try
             {
                 if (enable)
                 {
                     var isTaskCreated = false;
+                    string tempXmlFile = null;
 
                     try
                     {
@@ -721,15 +780,14 @@ namespace WinMemoryCleaner
 	                                </Actions>
                                 </Task>",
                                 Constants.App.Title,
-                                Path,
+                                System.Security.SecurityElement.Escape(Path),
                                 WindowsIdentity.GetCurrent().User.Value,
                                 string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName),
                                 DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
                             );
 
-                                var tempXmlFile = System.IO.Path.GetTempFileName();
-
-                        File.WriteAllText(tempXmlFile, taskXml);
+                        tempXmlFile = System.IO.Path.GetTempFileName();
+                        File.WriteAllText(tempXmlFile, taskXml, System.Text.Encoding.Unicode);
 
                         var createStartInfo = new ProcessStartInfo("schtasks")
                         {
@@ -750,12 +808,15 @@ namespace WinMemoryCleaner
                             else
                                 Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", errorMessage));
                         }
-
-                        Helper.DeleteFile(tempXmlFile);
                     }
                     catch (Exception ex)
                     {
                         Logger.Error(string.Format(Localizer.Culture, "An exception occurred during XML task creation (will attempt fallback): {0}", ex.GetMessage()));
+                    }
+                    finally
+                    {
+                        if (tempXmlFile != null)
+                            Helper.DeleteFile(tempXmlFile);
                     }
 
                     if (!isTaskCreated)

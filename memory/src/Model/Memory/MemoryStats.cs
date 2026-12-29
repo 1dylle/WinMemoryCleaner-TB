@@ -1,4 +1,6 @@
-﻿namespace WinMemoryCleaner
+﻿using System;
+
+namespace WinMemoryCleaner
 {
     /// <summary>
     /// Memory Stats
@@ -17,8 +19,9 @@
             Total = new MemorySize(total);
             Used = new MemorySize(total >= free ? total - free : free - total);
 
+            // Display values can use different units (for example, 512 MB of 16 GB).
             if (used == null)
-                used = Used.Value > 0 && Total.Value > 0 ? (int)(Used.Value * 100 / Total.Value) : 0;
+                used = total > 0 ? (int)(Math.Min(total, Used.Bytes) * 100.0 / total) : 0;
 
             Free.Percentage = (int)(100 - used);
             Used.Percentage = (int)used;

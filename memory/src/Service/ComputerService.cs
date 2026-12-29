@@ -17,7 +17,8 @@ namespace WinMemoryCleaner
     {
         #region Fields
 
-        private Memory _memory = new Memory(new Structs.Windows.MemoryStatusEx());
+        private static readonly uint PerformanceInfoSize = (uint)Marshal.SizeOf(typeof(Structs.Windows.PerformanceInformation));
+        private Memory _memory = new Memory();
         private OperatingSystem _operatingSystem;
 
         #endregion
@@ -34,8 +35,7 @@ namespace WinMemoryCleaner
                 try
                 {
                     Structs.Windows.PerformanceInformation performance;
-                    var size = (uint)Marshal.SizeOf(typeof(Structs.Windows.PerformanceInformation));
-                    if (NativeMethods.GetPerformanceInfo(out performance, size))
+                    if (NativeMethods.GetPerformanceInfo(out performance, PerformanceInfoSize))
                     {
                         var pageSize = (long)performance.PageSize.ToUInt64();
                         var physicalTotal = (long)performance.PhysicalTotal.ToUInt64() * pageSize;

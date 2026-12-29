@@ -103,8 +103,6 @@ namespace WinMemoryCleaner
                 _language = value;
 
                 RaiseStaticPropertyChanged(string.Empty);
-
-                App.ReleaseMemory();
             }
         }
 

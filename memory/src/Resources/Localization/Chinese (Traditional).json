@@ -1,4 +1,9 @@
 {
+  "Total": "總容量",
+  "LanguageLabel": "語言",
+  "TextSize": "字級",
+  "General": "一般",
+  "Disabled": "關閉",
   "About": "關於",
   "Add": "新增",
   "AlwaysOnTop": "最上層顯示",

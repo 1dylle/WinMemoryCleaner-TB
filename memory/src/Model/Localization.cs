@@ -38,6 +38,19 @@ namespace WinMemoryCleaner
 
         #region Properties
 
+        // Older external language packs can omit these dashboard labels.
+        [DataMember(Name = "Total")] private string _total;
+        [DataMember(Name = "LanguageLabel")] private string _languageLabel;
+        [DataMember(Name = "TextSize")] private string _textSize;
+        [DataMember(Name = "General")] private string _general;
+        [DataMember(Name = "Disabled")] private string _disabled;
+
+        public string Total { get { return _total ?? "Total"; } }
+        public string LanguageLabel { get { return _languageLabel ?? "Language"; } }
+        public string TextSize { get { return _textSize ?? "Text size"; } }
+        public string General { get { return _general ?? Settings; } }
+        public string Disabled { get { return _disabled ?? "Off"; } }
+
         [DataMember]
         public string About
         {

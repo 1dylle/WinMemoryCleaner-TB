@@ -19,14 +19,16 @@ namespace WinMemoryCleaner
         private static readonly object DiagnosticsLock = new object();
         private static Thread _worker;
         private static volatile bool _bridgeLoaded;
-        private static volatile uint _theme;
+        private static volatile bool _stopping;
+        private static Timer _fallbackTimer;
+        private static int _theme;
         private static int _themeUpdatePending;
 
         internal static event Action Changed;
 
         internal static uint Theme
         {
-            get { return _theme; }
+            get { return (uint)Thread.VolatileRead(ref _theme); }
         }
 
         internal static void Start()
@@ -36,14 +38,17 @@ namespace WinMemoryCleaner
 
             _worker = new Thread(Run) { IsBackground = true, Name = "Taskbar appearance" };
             _worker.SetApartmentState(ApartmentState.STA);
+            _fallbackTimer = new Timer(UseSystemThemeIfPending, null, 3000, Timeout.Infinite);
             _worker.Start();
         }
 
         internal static void Refresh()
         {
-            LogStatus(_bridgeLoaded && RequestTaskbarRefresh()
+            var requested = DateTime.Now;
+            var message = !_stopping && _bridgeLoaded && RequestTaskbarRefresh()
                 ? "Refresh posted to the TB worker."
-                : "Refresh was not posted. The TB worker has no active message queue.");
+                : "Refresh was not posted. The TB worker has no active message queue.";
+            ThreadPool.QueueUserWorkItem(_ => LogStatus(message, requested));
         }
 
         internal static void Stop()
@@ -51,6 +56,8 @@ namespace WinMemoryCleaner
             if (_worker == null)
                 return;
 
+            _stopping = true;
+            CancelFallback();
             if (_bridgeLoaded)
                 StopTaskbar();
 
@@ -74,12 +81,18 @@ namespace WinMemoryCleaner
 #else
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Bridge);
 #endif
+                if (_stopping)
+                    return;
+
                 // Keep the module loaded for the life of any callbacks registered with Explorer.
                 if (LoadLibraryEx(path, IntPtr.Zero, LoadFromModuleAndSystem) == IntPtr.Zero)
                     throw new Win32Exception();
 
                 LogStatus("TB bridge DLL loaded. Starting the native worker.");
                 _bridgeLoaded = true;
+                if (_stopping)
+                    return;
+
                 var result = RunTaskbar(OnThemeChanged, OnNativeStatus);
                 LogStatus("The native worker returned 0x" + result.ToString("X8", CultureInfo.InvariantCulture) + ".");
                 Marshal.ThrowExceptionForHR(result);
@@ -100,8 +113,48 @@ namespace WinMemoryCleaner
 
         private static void PublishTheme(uint theme)
         {
-            // TB's light taskbar theme uses dark text. A pending UI update reads the latest theme.
-            _theme = theme;
+            CancelFallback();
+            Interlocked.Exchange(ref _theme, (int)theme);
+            NotifyThemeChanged();
+        }
+
+        private static void CancelFallback()
+        {
+            var timer = Interlocked.Exchange(ref _fallbackTimer, null);
+            if (timer != null)
+                timer.Dispose();
+        }
+
+        private static void UseSystemThemeIfPending(object state)
+        {
+            CancelFallback();
+            if (_stopping || Theme != 0)
+                return;
+
+            // Keep the memory monitor usable if Explorer is unavailable. A real
+            // TB callback always wins, even if it arrives during this registry read.
+            var fallback = 2;
+            try
+            {
+                var light = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "SystemUsesLightTheme", 0);
+                if (object.Equals(light, 1))
+                    fallback = 1;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (System.Security.SecurityException) { }
+
+            if (Interlocked.CompareExchange(ref _theme, fallback, 0) == 0)
+                NotifyThemeChanged();
+        }
+
+        private static void NotifyThemeChanged()
+        {
+            if (_stopping)
+                return;
+
             var application = Application.Current;
             var dispatcher = application == null ? null : application.Dispatcher;
             if (dispatcher == null || dispatcher.HasShutdownStarted || Interlocked.Exchange(ref _themeUpdatePending, 1) != 0)
@@ -111,20 +164,20 @@ namespace WinMemoryCleaner
             {
                 Interlocked.Exchange(ref _themeUpdatePending, 0);
                 var changed = Changed;
-                if (changed == null)
+                if (_stopping || changed == null)
                     return;
 
                 changed();
             });
         }
 
-        private static void LogStatus(string message)
+        private static void LogStatus(string message, DateTime? timestamp = null)
         {
             lock (DiagnosticsLock)
             {
                 try
                 {
-                    File.AppendAllText(DiagnosticsPath, DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)
+                    File.AppendAllText(DiagnosticsPath, (timestamp ?? DateTime.Now).ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)
                         + "  " + message + Environment.NewLine);
                 }
                 catch (IOException) { }
@@ -134,6 +187,12 @@ namespace WinMemoryCleaner
 
         private static void ReportNativeStatus(string stage, int result)
         {
+            // Stop may have occurred before the native thread created its queue.
+            if (_stopping)
+            {
+                StopTaskbar();
+                return;
+            }
             LogStatus(stage + " [0x" + result.ToString("X8", CultureInfo.InvariantCulture) + "]");
         }
 

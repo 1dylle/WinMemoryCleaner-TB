@@ -16,14 +16,12 @@ namespace WinMemoryCleaner
     {
         private readonly NotifyIcon _notifyIcon;
         private readonly object _trayLock = new object();
-        private Icon _currentIcon;
+        private readonly NumberIconCache _numberIcons = new NumberIconCache();
         private Memory _memory = new Memory();
         private ToolStripItem _optimizeItem;
         private ToolStripItem _exitItem;
         private bool _disposed;
         private bool _isOptimizing;
-        private Color _drawnTextColor;
-        private int _percentage = -1;
 
         /// <summary>
         /// Initializes the notification icon and its menu.
@@ -99,8 +97,7 @@ namespace WinMemoryCleaner
                         menu.Dispose();
                 }
 
-                if (_currentIcon != null)
-                    _currentIcon.Dispose();
+                _numberIcons.Dispose();
             }
         }
 
@@ -207,26 +204,59 @@ namespace WinMemoryCleaner
                 return;
             }
             var textColor = GetTextColor(percentage, theme, _isOptimizing);
-            if (percentage == _percentage && textColor == _drawnTextColor)
-                return;
-
-            var icon = DrawNumber(percentage, textColor);
-            try
-            {
+            var icon = _numberIcons.Get(percentage, textColor);
+            if (!ReferenceEquals(icon, _notifyIcon.Icon))
                 _notifyIcon.Icon = icon;
-            }
-            catch
+        }
+
+        // Accessed under _trayLock. Keep just the last two frames for repeated theme switches.
+        private sealed class NumberIconCache : IDisposable
+        {
+            private struct Frame
             {
-                icon.Dispose();
-                throw;
+                internal int Percentage;
+                internal Color TextColor;
+                internal Icon Icon;
+
+                internal bool Matches(int percentage, Color textColor)
+                {
+                    return Icon != null && Percentage == percentage && TextColor == textColor;
+                }
             }
 
-            if (_currentIcon != null)
-                _currentIcon.Dispose();
+            private Frame _current;
+            private Frame _previous;
 
-            _currentIcon = icon;
-            _percentage = percentage;
-            _drawnTextColor = textColor;
+            internal Icon Get(int percentage, Color textColor)
+            {
+                if (_current.Matches(percentage, textColor))
+                    return _current.Icon;
+
+                var next = _previous;
+                if (!next.Matches(percentage, textColor))
+                {
+                    next = new Frame
+                    {
+                        Percentage = percentage,
+                        TextColor = textColor,
+                        Icon = DrawNumber(percentage, textColor)
+                    };
+                    if (_previous.Icon != null)
+                        _previous.Icon.Dispose();
+                }
+
+                _previous = _current;
+                _current = next;
+                return _current.Icon;
+            }
+
+            public void Dispose()
+            {
+                if (_current.Icon != null)
+                    _current.Icon.Dispose();
+                if (_previous.Icon != null)
+                    _previous.Icon.Dispose();
+            }
         }
 
         internal static Color GetTextColor(int percentage, uint theme, bool cleaning)

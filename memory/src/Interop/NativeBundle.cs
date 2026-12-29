@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using System.Reflection;
 using System.Security.Cryptography;
 
 namespace WinMemoryCleaner
@@ -12,8 +11,13 @@ namespace WinMemoryCleaner
         internal static string Prepare()
         {
             var assembly = typeof(NativeBundle).Assembly;
+            // UI-only releases can share the same validated DLLs.
+            string bundleId;
+            using (var index = assembly.GetManifestResourceStream("native.index"))
+                bundleId = Digest(index);
+
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "WinMemoryCleaner", "Native", assembly.ManifestModule.ModuleVersionId.ToString("N"));
+                "WinMemoryCleaner", "Native", bundleId);
             Directory.CreateDirectory(folder);
             using (var manifest = new StreamReader(assembly.GetManifestResourceStream("native.index")))
             {
@@ -64,8 +68,13 @@ namespace WinMemoryCleaner
                 return false;
 
             using (var input = File.OpenRead(path))
+                return Digest(input) == expected;
+        }
+
+        private static string Digest(Stream input)
+        {
             using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "") == expected;
+                return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
         }
     }
 }

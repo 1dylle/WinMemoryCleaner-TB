@@ -78,7 +78,7 @@ namespace WinMemoryCleaner
                 private const string GitHub = "https://github.com/IgorMundstein/WinMemoryCleaner";
                 private const string GitHubRaw = "https://raw.githubusercontent.com/IgorMundstein/WinMemoryCleaner/main";
 
-                public static readonly Uri AboutUri = new Uri(GitHub + "?tab=readme-ov-file#windows-memory-cleaner");
+                public static readonly Uri AboutUri = new Uri("https://github.com/1dylle/WinMemoryCleaner-TB");
                 public static readonly Uri AssemblyInfoUri = new Uri(GitHubRaw + "/src/Properties/AssemblyInfo.cs");
                 public static readonly Uri DownloadUri = new Uri(GitHub + "?tab=readme-ov-file#-download");
                 public static readonly Uri LatestExeUri = new Uri(GitHub + "/releases/latest/download/WinMemoryCleaner.exe");

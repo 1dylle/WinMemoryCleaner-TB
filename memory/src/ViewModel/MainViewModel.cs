@@ -19,7 +19,9 @@ namespace WinMemoryCleaner
     {
         #region Fields
 
-        private readonly CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
+        private readonly Timer _memoryTimer;
+        private readonly Timer _autoOptimizationTimer;
+        private volatile bool _disposed;
         private Computer _computer;
         private readonly IComputerService _computerService;
         private readonly IHotkeyService _hotKeyService;
@@ -92,7 +94,10 @@ namespace WinMemoryCleaner
                 Computer.OperatingSystem = _computerService.OperatingSystem;
                 UseHotkey = Settings.UseHotkey;
 
-                MonitorAsync();
+                // Populate bindings before the first frame. Pool threads are only needed while a timer runs.
+                MonitorComputer(null);
+                _memoryTimer = new Timer(MonitorComputer, null, 5000, 5000);
+                _autoOptimizationTimer = new Timer(MonitorApp, null, 60000, 60000);
             }
         }
 
@@ -421,8 +426,6 @@ namespace WinMemoryCleaner
 
                     RaisePropertyChanged();
                     RaisePropertyChanged(() => Title);
-
-                    App.ReleaseMemory();
                 }
                 finally
                 {
@@ -600,9 +603,6 @@ namespace WinMemoryCleaner
                     if (!App.IsInDesignMode)
                     {
                         Computer.Memory = _computerService.Memory;
-                        RaisePropertyChanged(() => Computer);
-
-
                         NotificationService.Initialize();
                         NotificationService.Update(Computer.Memory, IsOptimizationRunning);
                     }
@@ -1166,50 +1166,18 @@ namespace WinMemoryCleaner
         /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                if (_cancellationTokenSource != null)
-                {
-                    try
-                    {
-                        _cancellationTokenSource.Cancel();
-                    }
-                    catch
-                    {
-                        // ignored
-                    }
+            if (!disposing || _disposed)
+                return;
 
-                    try
-                    {
-                        _cancellationTokenSource.Token.WaitHandle.WaitOne(100);
-                    }
-                    catch
-                    {
-                        // ignored
-                    }
-
-                    try
-                    {
-                        _cancellationTokenSource.Dispose();
-                    }
-                    catch
-                    {
-                        // ignored
-                    }
-                }
-
-                if (_hotKeyService != null)
-                {
-                    try
-                    {
-                        _hotKeyService.Dispose();
-                    }
-                    catch
-                    {
-                        // ignored
-                    }
-                }
-            }
+            _disposed = true;
+            if (_memoryTimer != null)
+                _memoryTimer.Dispose();
+            if (_autoOptimizationTimer != null)
+                _autoOptimizationTimer.Dispose();
+            if (_computerService != null)
+                _computerService.OnOptimizeProgressUpdate -= OnOptimizeProgressUpdate;
+            if (_hotKeyService != null)
+                _hotKeyService.Dispose();
         }
 
         #endregion
@@ -1311,116 +1279,74 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Monitor App Resources
-        /// </summary>
-        private void MonitorApp()
+        private void MonitorApp(object state)
         {
-            while (!_cancellationTokenSource.Token.IsCancellationRequested)
-            {
-                try
-                {
-                    if (_cancellationTokenSource.Token.WaitHandle.WaitOne(60000))
-                        break;
-                    if (IsBusy)
-                        continue;
+            if (_disposed || IsBusy || (Settings.AutoOptimizationInterval <= 0 && Settings.AutoOptimizationMemoryUsage <= 0))
+                return;
 
-                    // App priority
-                    App.SetPriority(Settings.RunOnPriority);
-
-                    // Auto Optimization
-                    lock (_lockObject)
-                    {
-                        if (CanOptimize)
-                        {
-                            // Interval
-                            if (Settings.AutoOptimizationInterval > 0 &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.Schedule);
-
-                                _lastAutoOptimizationByInterval = DateTimeOffset.Now;
-                                continue;
-                            }
-
-                            // Memory usage
-                            if (Settings.AutoOptimizationMemoryUsage > 0 &&
-                                Computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
-                                DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
-                            {
-                                OptimizeAsync(Enums.Memory.Optimization.Reason.LowMemory);
-
-                                _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-                                continue;
-                            }
-                        }
-                    }
-                }
-                catch (Exception e)
-                {
-                    Logger.Debug(e);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Monitor Background Tasks
-        /// </summary>
-        private void MonitorAsync()
-        {
-            // Monitor App Resources
             try
             {
-                ThreadPool.QueueUserWorkItem(_ => MonitorApp());
+                lock (_lockObject)
+                {
+                    if (_disposed || IsBusy || !CanOptimize)
+                        return;
+
+                    var now = DateTimeOffset.Now;
+                    if (Settings.AutoOptimizationInterval > 0 &&
+                        (now - _lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
+                    {
+                        OptimizeAsync(Enums.Memory.Optimization.Reason.Schedule);
+                        _lastAutoOptimizationByInterval = now;
+                    }
+                    else if (Settings.AutoOptimizationMemoryUsage > 0 &&
+                        Computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
+                        (now - _lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
+                    {
+                        OptimizeAsync(Enums.Memory.Optimization.Reason.LowMemory);
+                        _lastAutoOptimizationByMemoryUsage = now;
+                    }
+                }
             }
             catch (Exception e)
             {
-                Logger.Error(e);
-            }
-
-            // Monitor Computer Resources
-            try
-            {
-                ThreadPool.QueueUserWorkItem(_ => MonitorComputer());
-            }
-            catch (Exception e)
-            {
-                Logger.Error(e);
+                Logger.Debug(e);
             }
         }
 
-        /// <summary>
-        /// Monitor Computer Resources
-        /// </summary>
-        private void MonitorComputer()
+        private void MonitorComputer(object state)
         {
-            // App priority
-            App.SetPriority(Settings.RunOnPriority);
+            // Skip a tick while cleanup or a previous sample still owns the snapshot.
+            if (_disposed || IsBusy || !Monitor.TryEnter(_lockObject))
+                return;
 
-            while (!_cancellationTokenSource.Token.IsCancellationRequested)
+            try
             {
-                try
-                {
-                    if (!IsBusy)
-                    {
-                        lock (_lockObject)
-                        {
-                            Computer.Memory = _computerService.Memory;
-                            RaisePropertyChanged(() => Computer);
-                            RaisePropertyChanged(() => VirtualMemoryHeader);
-                            NotificationService.Update(Computer.Memory, IsOptimizationRunning);
-                        }
-                    }
+                var current = _computerService.Memory;
+                if (_disposed)
+                    return;
 
-                }
-                catch (Exception e)
-                {
-                    Logger.Debug(e);
-                }
-
-                if (_cancellationTokenSource.Token.WaitHandle.WaitOne(5000))
-                    break;
+                PublishMemorySample(current);
+                NotificationService.Update(current, IsOptimizationRunning);
             }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
+            }
+            finally
+            {
+                Monitor.Exit(_lockObject);
+            }
+        }
+
+        private void PublishMemorySample(Memory current)
+        {
+            var previous = Computer.Memory;
+            Computer.Memory = current;
+            RaisePropertyChanged("Computer");
+            if (previous.Physical.Total.Bytes != current.Physical.Total.Bytes)
+                RaisePropertyChanged("PhysicalMemoryHeader");
+            if (previous.Virtual.Total.Bytes != current.Virtual.Total.Bytes)
+                RaisePropertyChanged("VirtualMemoryHeader");
         }
 
         /// <summary>
@@ -1464,14 +1390,13 @@ namespace WinMemoryCleaner
                     completed = true;
 
                     // Update memory info
-                    Computer.Memory = _computerService.Memory;
-                    RaisePropertyChanged(() => Computer);
+                    PublishMemorySample(_computerService.Memory);
 
                     // Notification
                     if (Settings.ShowOptimizationNotifications)
                     {
-                        var physicalReleased = (Computer.Memory.Physical.Free.Bytes > tempPhysicalAvailable ? Computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable : tempPhysicalAvailable - Computer.Memory.Physical.Free.Bytes).ToMemoryUnit();
-                        var virtualReleased = (Computer.Memory.Virtual.Free.Bytes > tempVirtualAvailable ? Computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable : tempVirtualAvailable - Computer.Memory.Virtual.Free.Bytes).ToMemoryUnit();
+                        var physicalReleased = Math.Max(0, Computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable).ToMemoryUnit();
+                        var virtualReleased = Math.Max(0, Computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable).ToMemoryUnit();
 
                         var message = Settings.ShowVirtualMemory
                             ? string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}{0}{7}: {8:0.#} {9}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value)
@@ -1593,8 +1518,6 @@ namespace WinMemoryCleaner
                     NotificationService.Update(Computer.Memory, IsOptimizationRunning);
 
                     RaisePropertyChanged(string.Empty);
-
-                    App.ReleaseMemory();
                 }
             }
             catch (Exception e)
@@ -1647,6 +1570,7 @@ namespace WinMemoryCleaner
                 IsBusy = true;
 
                 Settings.Reset(true);
+                App.SetPriority(Settings.RunOnPriority);
                 ThemeManager.Theme = Enums.Theme.Dark;
 
                 FontSize = Settings.FontSize;

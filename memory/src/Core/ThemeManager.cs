@@ -551,15 +551,6 @@ namespace WinMemoryCleaner
                         throw;
                     }
                 }
-
-                try
-                {
-                    App.ReleaseMemory();
-                }
-                catch (Exception e)
-                {
-                    Logger.Error("Failed to release memory after theme change: " + e.Message);
-                }
             }
         }
 

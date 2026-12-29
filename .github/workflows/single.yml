@@ -1,7 +1,7 @@
 name: Single EXE
 on:
   push:
-    branches: [build/single-exe]
+    branches: [build/single-exe, improve/compact-dashboard]
 permissions:
   contents: read
   actions: read
@@ -37,6 +37,17 @@ jobs:
             if ((Get-FileHash $dll.FullName).Hash -ne (Get-FileHash "build/WinMemoryCleaner/$($dll.Name)").Hash) { throw 'Incorrect DLL' }
           }
           (Get-Content Test-TrayColor.ps1 -Raw).Replace('build/WinMemoryCleaner/','build/single/') | Invoke-Expression
+      - name: Measure tray drawing
+        shell: powershell
+        run: ./Test-TrayPerf.ps1 -ExePath build/single/WinMemoryCleaner.exe
+      - name: Render desktop views and check bindings
+        shell: powershell
+        run: powershell -NoProfile -STA -File ./Test-DesktopPreview.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Preview
+          path: build/preview/*.png
       - uses: actions/upload-artifact@v4
         with:
           name: Single-x64
