@@ -43,6 +43,15 @@ jobs:
       - name: Render desktop views and check bindings
         shell: powershell
         run: powershell -NoProfile -STA -File ./Test-DesktopPreview.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: Single-x64
+          run-id: 52567744738
+          path: build/baseline
+          github-token: ${{ github.token }}
+      - name: Compare WPF dashboard layout
+        shell: powershell
+        run: ./Test-DashboardPerf.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
