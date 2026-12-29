@@ -352,17 +352,6 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>
-        /// Gets a value indicating whether this instance can run on startup.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance can run on startup; otherwise, <c>false</c>.
-        /// </value>
-        public bool CanRunOnStartup
-        {
-            get { return !WinService.IsInstalled; }
-        }
-
-        /// <summary>
         /// Gets or sets a value indicating whether [close after optimization].
         /// </summary>
         /// <value>
@@ -947,35 +936,6 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>
-        /// Gets or sets a value indicating whether [run on startup].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [run on startup]; otherwise, <c>false</c>.
-        /// </value>
-        public bool RunOnStartup
-        {
-            get { return Settings.RunOnStartup; }
-            set
-            {
-                try
-                {
-                    IsBusy = true;
-
-                    App.RunOnStartup(value);
-
-                    Settings.RunOnStartup = value;
-                    Settings.Save();
-
-                    RaisePropertyChanged();
-                }
-                finally
-                {
-                    IsBusy = false;
-                }
-            }
-        }
-
-        /// <summary>
         /// Gets or sets the selected process.
         /// </summary>
         /// <value>
@@ -1009,7 +969,6 @@ namespace WinMemoryCleaner
                        new ObservableItem<bool>(Localizer.String.CloseAfterOptimization, () => CloseAfterOptimization, value => CloseAfterOptimization = value),
                        new ObservableItem<bool>(Localizer.String.CloseToTheNotificationArea, () => CloseToTheNotificationArea, value => CloseToTheNotificationArea = value),
                        new ObservableItem<bool>(Localizer.String.RunOnLowPriority, () => RunOnLowPriority, value => RunOnLowPriority = value),
-                       new ObservableItem<bool>(Localizer.String.RunOnStartup, () => RunOnStartup, value => RunOnStartup = value),
                        new ObservableItem<bool>(Localizer.String.ShowOptimizationNotifications, () => ShowOptimizationNotifications, value => ShowOptimizationNotifications = value),
                        new ObservableItem<bool>(Localizer.String.ShowVirtualMemory, () => ShowVirtualMemory, value => ShowVirtualMemory = value),
                        new ObservableItem<bool>(Localizer.String.StartMinimized, () => StartMinimized, value => StartMinimized = value)

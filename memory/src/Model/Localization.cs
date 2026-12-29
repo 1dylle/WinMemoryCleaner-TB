@@ -15,7 +15,7 @@ namespace WinMemoryCleaner
         private string _about, _add, _alwaysOnTop, _autoOptimization, _autoOptimizationInterval, _autoUpdate;
         private string _background;
         private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _createStartMenuShortcut;
-        private string _dangerLevel, _donate, _donationMessage, _donationTitle;
+        private string _dangerLevel;
         private string _error, _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
         private string _free;
         private string _garbageCollector;
@@ -26,7 +26,7 @@ namespace WinMemoryCleaner
         private string _no;
         private string _optimizationHotkey, _optimize, _refresh, _optimizing;
         private string _physicalMemory, _processExclusionList;
-        private string _reason, _registryCache, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
+        private string _reason, _registryCache, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority;
         private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListLowPriority, _startMinimized, _systemFileCache;
         private string _text, _trayIcon;
         private string _updatedToVersion, _used, _useTransparentBackground;
@@ -147,27 +147,6 @@ namespace WinMemoryCleaner
         {
             get { return _dangerLevel; }
             private set { _dangerLevel = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string Donate
-        {
-            get { return _donate; }
-            private set { _donate = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string DonationMessage
-        {
-            get { return _donationMessage; }
-            private set { _donationMessage = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string DonationTitle
-        {
-            get { return _donationTitle; }
-            private set { _donationTitle = value.Capitalize(); }
         }
 
         [DataMember]
@@ -420,13 +399,6 @@ namespace WinMemoryCleaner
         {
             get { return _runOnLowPriority; }
             private set { _runOnLowPriority = value.Capitalize(); }
-        }
-
-        [DataMember]
-        public string RunOnStartup
-        {
-            get { return _runOnStartup; }
-            private set { _runOnStartup = value.Capitalize(); }
         }
 
         [DataMember]

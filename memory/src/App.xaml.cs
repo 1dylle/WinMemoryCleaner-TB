@@ -9,7 +9,6 @@ using System.Linq;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -28,9 +27,6 @@ namespace WinMemoryCleaner
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
-        private static readonly object StartupLock = new object();
-        private static bool? _pendingStartup;
-        private static Task _startupUpdate;
         private static readonly List<string> _notifications = new List<string>();
         private DispatcherTimer _resumeTimer;
         private MainViewModel _mainModel;
@@ -299,14 +295,6 @@ namespace WinMemoryCleaner
                     _notifyIcon = null;
                 }
             }
-            Task update;
-            lock (StartupLock)
-                update = _startupUpdate;
-            if (update != null)
-            {
-                try { update.Wait(2000); }
-                catch (AggregateException ex) { Logger.Error(ex); }
-            }
             base.OnExit(e);
         }
 
@@ -537,7 +525,6 @@ namespace WinMemoryCleaner
                             _trayService.Notify(notification);
                         }
 
-                        RunOnStartup(Settings.RunOnStartup);
                         break;
 
                     case Enums.StartupType.Installation:
@@ -654,194 +641,6 @@ namespace WinMemoryCleaner
             catch (Exception)
             {
                 // ignored
-            }
-        }
-
-        /// <summary>
-        /// Runs the app on startup
-        /// </summary>
-        /// <param name="enable">if set to <c>true</c> [enable].</param>
-        public static void RunOnStartup(bool enable)
-        {
-            // The service installer must finish the change before starting its service.
-            if (_notifyIcon == null)
-            {
-                ApplyStartupSetting(enable);
-                return;
-            }
-
-            // Serialize schtasks calls and coalesce edits while the previous one runs.
-            lock (StartupLock)
-            {
-                _pendingStartup = enable;
-                if (_startupUpdate == null || _startupUpdate.IsCompleted)
-                    _startupUpdate = Task.Factory.StartNew(ProcessStartupChanges,
-                        CancellationToken.None, TaskCreationOptions.None, TaskScheduler.Default);
-            }
-        }
-
-        private static void ProcessStartupChanges()
-        {
-            while (true)
-            {
-                bool enable;
-                lock (StartupLock)
-                {
-                    if (!_pendingStartup.HasValue)
-                    {
-                        _startupUpdate = null;
-                        return;
-                    }
-                    enable = _pendingStartup.Value;
-                    _pendingStartup = null;
-                }
-
-                ApplyStartupSetting(enable);
-            }
-        }
-
-        private static void ApplyStartupSetting(bool enable)
-        {
-            try
-            {
-                if (enable)
-                {
-                    var isTaskCreated = false;
-                    string tempXmlFile = null;
-
-                    try
-                    {
-                        var taskXml = string.Format
-                            (
-                                CultureInfo.InvariantCulture,
-                                @"<?xml version=""1.0"" encoding=""UTF-16""?>
-                                <Task version=""1.2""
-	                                xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
-	                                <RegistrationInfo>
-		                                <Author>{3}</Author>
-		                                <Description>Runs {0} at logon.</Description>
-		                                <Date>{4}</Date>
-	                                </RegistrationInfo>
-	                                <Triggers>
-		                                <LogonTrigger>
-			                                <Enabled>true</Enabled>
-		                                </LogonTrigger>
-	                                </Triggers>
-	                                <Principals>
-		                                <Principal id=""Author"">
-			                                <UserId>{2}</UserId>
-			                                <LogonType>InteractiveToken</LogonType>
-			                                <RunLevel>LeastPrivilege</RunLevel>
-		                                </Principal>
-	                                </Principals>
-	                                <Settings>
-		                                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-		                                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-		                                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-		                                <AllowHardTerminate>true</AllowHardTerminate>
-		                                <StartWhenAvailable>true</StartWhenAvailable>
-		                                <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-		                                <IdleSettings>
-			                                <WaitTimeout>PT10M</WaitTimeout>
-			                                <StopOnIdleEnd>false</StopOnIdleEnd>
-			                                <RestartOnIdle>false</RestartOnIdle>
-		                                </IdleSettings>
-		                                <AllowStartOnDemand>true</AllowStartOnDemand>
-		                                <Enabled>true</Enabled>
-		                                <Hidden>false</Hidden>
-		                                <RunOnlyIfIdle>false</RunOnlyIfIdle>
-		                                <WakeToRun>false</WakeToRun>
-		                                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-		                                <Priority>7</Priority>
-	                                </Settings>
-	                                <Actions Context=""Author"">
-		                                <Exec>
-			                                <Command>""{1}""</Command>
-		                                </Exec>
-	                                </Actions>
-                                </Task>",
-                                Constants.App.Title,
-                                System.Security.SecurityElement.Escape(Path),
-                                WindowsIdentity.GetCurrent().User.Value,
-                                string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName),
-                                DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
-                            );
-
-                        tempXmlFile = System.IO.Path.GetTempFileName();
-                        File.WriteAllText(tempXmlFile, taskXml, System.Text.Encoding.Unicode);
-
-                        var createStartInfo = new ProcessStartInfo("schtasks")
-                        {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile),
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            RedirectStandardError = true
-                        };
-
-                        using (var createProcess = Process.Start(createStartInfo))
-                        {
-                            var errorMessage = createProcess.StandardError.ReadToEnd();
-                            createProcess.WaitForExit();
-
-                            if (createProcess.ExitCode == Constants.Windows.SystemErrorCode.ErrorSuccess)
-                                isTaskCreated = true;
-                            else
-                                Logger.Error(string.Format(Localizer.Culture, "XML task creation failed (will attempt fallback). Error: {0}", errorMessage));
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Error(string.Format(Localizer.Culture, "An exception occurred during XML task creation (will attempt fallback): {0}", ex.GetMessage()));
-                    }
-                    finally
-                    {
-                        if (tempXmlFile != null)
-                            Helper.DeleteFile(tempXmlFile);
-                    }
-
-                    if (!isTaskCreated)
-                    {
-                        Logger.Information("Attempting basic fallback method to create startup task.");
-
-                        var createStartInfo = new ProcessStartInfo("schtasks")
-                        {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""{1}"" /RU ""{2}""", Constants.App.Title, Path, Environment.UserName),
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            RedirectStandardError = true
-                        };
-
-                        using (var createProcess = Process.Start(createStartInfo))
-                        {
-                            var errorMessage = createProcess.StandardError.ReadToEnd();
-                            createProcess.WaitForExit();
-
-                            if (createProcess.ExitCode != Constants.Windows.SystemErrorCode.ErrorSuccess)
-                                Logger.Error(string.Format(Localizer.Culture, "Fallback task creation also failed for '{0}'. Error: {1}", Constants.App.Title, errorMessage));
-                        }
-                    }
-                }
-                else
-                {
-                    var deleteStartInfo = new ProcessStartInfo("schtasks")
-                    {
-                        Arguments = string.Format(CultureInfo.InvariantCulture, @"/DELETE /F /TN ""{0}""", Constants.App.Title),
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    };
-
-                    using (var deleteProcess = Process.Start(deleteStartInfo))
-                    {
-                        deleteProcess.WaitForExit();
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Logger.Error(string.Format(Localizer.Culture, "An error occurred while managing the scheduled task for app startup. Error: {0}", e.GetMessage()));
             }
         }
 

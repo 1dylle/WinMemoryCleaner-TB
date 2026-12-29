@@ -58,7 +58,6 @@ namespace WinMemoryCleaner
 
         public static Enums.Priority RunOnPriority { get; set; }
 
-        public static bool RunOnStartup { get; set; }
 
         public static bool ShowOptimizationNotifications { get; set; }
 
@@ -98,7 +97,6 @@ namespace WinMemoryCleaner
             OptimizationModifiers = ModifierKeys.Control | ModifierKeys.Shift;
             ProcessExclusionList = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             RunOnPriority = Enums.Priority.Low;
-            RunOnStartup = false;
             ShowOptimizationNotifications = true;
             ShowVirtualMemory = false;
             StartMinimized = false;
@@ -176,7 +174,6 @@ namespace WinMemoryCleaner
                         if (Enum.TryParse(Convert.ToString(key.GetValue(Helper.NameOf(() => RunOnPriority), RunOnPriority), _culture), out runOnPriority) && runOnPriority.IsValid())
                             RunOnPriority = runOnPriority;
 
-                        RunOnStartup = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup), _culture);
                         ShowOptimizationNotifications = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications), _culture);
                         ShowVirtualMemory = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => ShowVirtualMemory), ShowVirtualMemory), _culture);
                         StartMinimized = Convert.ToBoolean(key.GetValue(Helper.NameOf(() => StartMinimized), StartMinimized), _culture);
@@ -280,7 +277,6 @@ namespace WinMemoryCleaner
                         key.SetValue(Helper.NameOf(() => OptimizationKey), (int)OptimizationKey);
                         key.SetValue(Helper.NameOf(() => OptimizationModifiers), (int)OptimizationModifiers);
                         key.SetValue(Helper.NameOf(() => RunOnPriority), (int)RunOnPriority);
-                        key.SetValue(Helper.NameOf(() => RunOnStartup), RunOnStartup ? 1 : 0);
                         key.SetValue(Helper.NameOf(() => ShowOptimizationNotifications), ShowOptimizationNotifications ? 1 : 0);
                         key.SetValue(Helper.NameOf(() => ShowVirtualMemory), ShowVirtualMemory ? 1 : 0);
                         key.SetValue(Helper.NameOf(() => StartMinimized), StartMinimized ? 1 : 0);

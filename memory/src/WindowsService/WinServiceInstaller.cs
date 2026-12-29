@@ -34,7 +34,7 @@ namespace WinMemoryCleaner
                 Description = Constants.App.Repository.Uri.ToString(),
                 DisplayName = Constants.App.Title,
                 ServiceName = Constants.App.Name,
-                StartType = ServiceStartMode.Automatic
+                StartType = ServiceStartMode.Manual
             };
 
             Installers.Add(_processInstaller);
@@ -69,12 +69,8 @@ namespace WinMemoryCleaner
             Settings.AutoOptimizationMemoryUsage = Settings.AutoOptimizationMemoryUsage == 0 ? 10 : Settings.AutoOptimizationMemoryUsage;
             Settings.MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.ModifiedFileCache | Enums.Memory.Areas.ModifiedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyList | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
             Settings.RunOnPriority = Enums.Priority.Low;
-            Settings.RunOnStartup = false;
             Settings.ShowOptimizationNotifications = false;
             Settings.Save();
-
-            // Remove run on startup
-            App.RunOnStartup(false);
 
             // Start service after install
             using (var sc = new ServiceController(_serviceInstaller.ServiceName))

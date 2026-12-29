@@ -127,8 +127,6 @@
                             <ContextMenu x:Key="HelpContextMenu">
                                 <MenuItem Command="{Binding NavigateUriCommand}" CommandParameter="{x:Static local:Constants+App+Repository.AboutUri}" Header="{Binding Path=(local:Localizer.String).About}"/>
                                 <MenuItem Click="OnResetSettingsToDefaultConfigurationClick" Header="{Binding Path=(local:Localizer.String).Reset}"/>
-                                <Separator/>
-                                <MenuItem Click="OnDonateMenuItemClick" Header="{Binding Path=(local:Localizer.String).Donate}"/>
                             </ContextMenu>
                         </Button.Resources>
                     </Button>

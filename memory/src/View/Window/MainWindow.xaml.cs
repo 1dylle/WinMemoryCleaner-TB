@@ -113,11 +113,6 @@ namespace WinMemoryCleaner
             Optimize.Focus();
         }
 
-        private void OnDonateMenuItemClick(object sender, RoutedEventArgs e)
-        {
-            new DonationWindow(this).ShowDialog();
-        }
-
         private void OnHelpButtonClick(object sender, RoutedEventArgs e)
         {
             var button = (Button)sender;
