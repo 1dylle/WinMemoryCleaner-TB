@@ -93,18 +93,21 @@ namespace WinMemoryCleaner
 
         private void OnCloseButtonClick(object sender, RoutedEventArgs e)
         {
-            if (Settings.CloseToTheNotificationArea)
-            {
-                Hide();
-                ShowInTaskbar = false;
-            }
-            else
-                App.Shutdown();
+            App.Shutdown();
+        }
+
+        private void HideToTray()
+        {
+            Hide();
+            ShowInTaskbar = false;
         }
 
         private void OnMinimizeButtonClick(object sender, RoutedEventArgs e)
         {
-            WindowState = WindowState.Minimized;
+            if (Settings.CloseToTheNotificationArea)
+                HideToTray();
+            else
+                WindowState = WindowState.Minimized;
         }
 
         private void OnCompactModeButtonClick(object sender, RoutedEventArgs e)
@@ -126,7 +129,12 @@ namespace WinMemoryCleaner
         private void OnOptimizeCommandCompleted()
         {
             if (Settings.CloseAfterOptimization)
-                OnCloseButtonClick(this, new RoutedEventArgs());
+            {
+                if (Settings.CloseToTheNotificationArea)
+                    HideToTray();
+                else
+                    App.Shutdown();
+            }
             else if (HomePanel.IsVisible)
                 Optimize.Focus();
         }

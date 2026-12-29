@@ -144,8 +144,8 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Style="{StaticResource Chrome}" Click="OnMinimizeButtonClick" Content="M3,10 H15" ToolTip="{Binding Path=(local:Localizer.String).Minimize}"/>
-                    <Button Style="{StaticResource Chrome}" Click="OnCloseButtonClick" Content="M4,4 L14,14 M14,4 L4,14" ToolTip="{Binding Path=(local:Localizer.String).Close}"/>
+                    <Button Style="{StaticResource Chrome}" x:Name="MinimizeButton" Click="OnMinimizeButtonClick" Content="M3,10 H15" ToolTip="{Binding Path=(local:Localizer.String).Minimize}"/>
+                    <Button Style="{StaticResource Chrome}" x:Name="ExitButton" Click="OnCloseButtonClick" Content="M4,4 L14,14 M14,4 L4,14" ToolTip="{Binding Path=(local:Localizer.String).Close}"/>
                 </StackPanel>
             </Grid>
             <StackPanel Name="HomePanel" Margin="23,0,23,23">

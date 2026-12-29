@@ -13,7 +13,7 @@
   "Background": "background",
   "Close": "close",
   "CloseAfterOptimization": "close after optimization",
-  "CloseToTheNotificationArea": "close to the notification area",
+  "CloseToTheNotificationArea": "minimize to the notification area",
   "Collapse": "collapse",
   "CombinedPageList": "combined page list",
   "CreateStartMenuShortcut": "create start menu shortcut",

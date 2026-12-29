@@ -8,7 +8,7 @@
   "Background": "fondo",
   "Close": "cerrar",
   "CloseAfterOptimization": "cerrar después de la optimización",
-  "CloseToTheNotificationArea": "cerrar al área de notificación",
+  "CloseToTheNotificationArea": "minimizar → icono de la bandeja",
   "Collapse": "colapsar",
   "CombinedPageList": "lista de páginas combinadas",
   "CreateStartMenuShortcut": "crear acceso directo en el menú inicio",

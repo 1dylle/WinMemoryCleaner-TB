@@ -37,6 +37,10 @@ jobs:
             if ((Get-FileHash $dll.FullName).Hash -ne (Get-FileHash "build/WinMemoryCleaner/$($dll.Name)").Hash) { throw 'Incorrect DLL' }
           }
           (Get-Content Test-TrayColor.ps1 -Raw).Replace('build/WinMemoryCleaner/','build/single/') | Invoke-Expression
+      - name: Verify close, file release and relaunch
+        shell: powershell
+        timeout-minutes: 2
+        run: ./Test-Exit.ps1
       - name: Measure tray drawing
         shell: powershell
         run: ./Test-TrayPerf.ps1 -ExePath build/single/WinMemoryCleaner.exe
