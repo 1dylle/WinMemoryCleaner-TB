@@ -68,6 +68,7 @@ HRESULT TaskbarAppearanceService::SetTaskbarAppearance(HWND taskbar, TaskbarBrus
 				newBrush = std::move(solidBrush);
 			}
 
+			info->style->customBackground = newBrush;
 			info->background.control.Fill(newBrush);
 		}
 		info->style->Apply(static_cast<wux::ElementTheme>(theme));
@@ -102,7 +103,8 @@ HRESULT TaskbarAppearanceService::SetTaskbarBlur(HWND taskbar, UINT color, FLOAT
 			};
 
 			auto compositor = wuxh::ElementCompositionPreview::GetElementVisual(info->background.control).Compositor();
-			info->background.control.Fill(winrt::make<XamlBlurBrush>(std::move(compositor), blurAmount, tintHdr));
+			info->style->customBackground = winrt::make<XamlBlurBrush>(std::move(compositor), blurAmount, tintHdr);
+			info->background.control.Fill(info->style->customBackground);
 		}
 		info->style->Apply(static_cast<wux::ElementTheme>(theme));
 		*clockStatus = info->style->Status();
@@ -122,8 +124,15 @@ HRESULT TaskbarAppearanceService::ReturnTaskbarToDefaultAppearance(HWND taskbar,
 		return E_PENDING;
 	if (info)
 	{
-		RestoreDefaultControlFill(info->background);
+		RemoveBackgroundSubclass(taskbar);
 		info->style->Apply(static_cast<wux::ElementTheme>(theme));
+		// Applying a theme can replace the background element.
+		const auto current = GetTaskbarInfo(taskbar);
+		if (!current || !current->background.control || !current->background.originalFill)
+			return E_PENDING;
+		RestoreDefaultControlFill(current->background);
+		current->style->customBackground = nullptr;
+		InvalidateRect(taskbar, nullptr, TRUE);
 	}
 
 	return S_OK;
@@ -160,7 +169,9 @@ HRESULT TaskbarAppearanceService::RestoreAllTaskbarsToDefault() try
 {
 	for (const auto& [handle, info] : m_Taskbars)
 	{
+		RemoveBackgroundSubclass(GetAncestor(info.window, GA_PARENT));
 		RestoreDefaultControlFill(info.background);
+		info.style->customBackground = nullptr;
 		RestoreDefaultControlFill(info.border);
 		info.style->Apply(wux::ElementTheme::Default, false);
 	}
@@ -267,14 +278,17 @@ void TaskbarAppearanceService::RegisterTaskbarBackground(InstanceHandle frameHan
 {
 	if (const auto it = m_Taskbars.find(frameHandle); it != m_Taskbars.end())
 	{
-		it->second.background.control = element;
-
-		// sometimes we may see objects come with their fill set to null, wait until the system initialized it before
-		// we start messing with it
-		// in the future if the taskbar doesn't change the original brush's color, but tries to swap the entire brush
-		// this could be useful to suppress it and update the saved brush
-		it->second.background.fillChangedToken = element.RegisterPropertyChangedCallback(wux::Shapes::Shape::FillProperty(), { get_weak(), &TaskbarAppearanceService::OnTaskbarBackgroundUpdated });
-		it->second.background.originalFill = element.Fill();
+		auto& background = it->second.background;
+		if (background.control == element)
+			return;
+		const auto property = wux::Shapes::Shape::FillProperty();
+		if (background.control && background.fillChangedToken)
+			background.control.UnregisterPropertyChangedCallback(property, background.fillChangedToken);
+		background.control = element;
+		background.originalFill = element.Fill();
+		if (background.originalFill == it->second.style->customBackground)
+			background.originalFill = nullptr;
+		background.fillChangedToken = element.RegisterPropertyChangedCallback(property, { get_weak(), &TaskbarAppearanceService::OnTaskbarBackgroundUpdated });
 	}
 }
 
@@ -564,9 +578,11 @@ void TaskbarAppearanceService::OnTaskbarBackgroundUpdated(const wux::DependencyO
 {
 	for (auto& [handle, info] : m_Taskbars)
 	{
-		if (sender == info.background.control && !info.background.originalFill)
+		if (sender == info.background.control)
 		{
-			info.background.originalFill = info.background.control.Fill();
+			const auto fill = info.background.control.Fill();
+			if (fill && fill != info.style->customBackground)
+				info.background.originalFill = fill;
 		}
 	}
 }
@@ -593,6 +609,13 @@ void TaskbarAppearanceService::RestoreDefaultControlFill(const ControlInfo<wux::
 void TaskbarAppearanceService::ProcessWaitCallback(void* parameter, BOOLEAN)
 {
 	static_cast<TaskbarAppearanceService *>(parameter)->OnProcessDied();
+}
+
+void TaskbarAppearanceService::RemoveBackgroundSubclass(HWND taskbar)
+{
+	if (m_SubclassedWindows.contains(taskbar) &&
+		RemoveWindowSubclass(taskbar, TaskbarSubclassProc, reinterpret_cast<UINT_PTR>(taskbar)))
+		m_SubclassedWindows.erase(taskbar);
 }
 
 void TaskbarAppearanceService::EnsureSubclass(HWND taskbar)

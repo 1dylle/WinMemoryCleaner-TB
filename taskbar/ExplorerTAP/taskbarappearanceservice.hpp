@@ -83,6 +83,7 @@ private:
 
 		wux::ElementTheme theme = wux::ElementTheme::Default;
 		bool active = false;
+		wux::Media::Brush customBackground = nullptr;
 		std::unordered_map<InstanceHandle, ThemeElement> elements;
 		void RegisterElement(InstanceHandle handle, wux::FrameworkElement element, bool overflow = false);
 		wux::ElementTheme ThemeFor(const ThemeElement& element) const noexcept;
@@ -115,6 +116,7 @@ private:
 	static void NTAPI ProcessWaitCallback(void *parameter, BOOLEAN timedOut);
 
 	void EnsureSubclass(HWND taskbar);
+	void RemoveBackgroundSubclass(HWND taskbar);
 	static LRESULT CALLBACK TaskbarSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
 
 	DWORD m_RegisterCookie;
