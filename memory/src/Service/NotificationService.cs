@@ -92,7 +92,6 @@ namespace WinMemoryCleaner
                 if (_notifyIcon != null)
                 {
                     var menu = _notifyIcon.ContextMenuStrip;
-                    _notifyIcon.Visible = false;
                     _notifyIcon.Dispose();
                     if (menu != null)
                         menu.Dispose();

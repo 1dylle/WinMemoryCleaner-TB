@@ -285,15 +285,15 @@ namespace WinMemoryCleaner
             }
             try
             {
+                TaskbarAppearance.Stop();
+            }
+            finally
+            {
                 if (_trayService != null)
                 {
                     _trayService.Dispose();
                     _notifyIcon = null;
                 }
-            }
-            finally
-            {
-                TaskbarAppearance.Stop();
             }
             base.OnExit(e);
         }
